@@ -1,0 +1,772 @@
+-- ============================================================
+-- NDS Menu Loader (menu_lib + функции из оригинала)
+-- ============================================================
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/ffl2rd/lib/main/menu_lib.txt"))()
+
+local Window = Library:CreateWindow()
+
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local TeleportService   = game:GetService("TeleportService")
+local Lighting          = game:GetService("Lighting")
+local VirtualUser       = game:GetService("VirtualUser")
+local HttpService       = game:GetService("HttpService")
+local LocalPlayer       = Players.LocalPlayer
+
+local DEFAULT_WATER_COLOR = Color3.fromRGB(13, 105, 172)
+local TOOL_NAMES = { "GreenBalloon", "BlueHammer", "RedApple" }
+local TOWER_POS = Vector3.new(-300, 191, 306.36)
+local AUTOFARM_POS = Vector3.new(-251, 179, 312.7)
+local INFECTED_FILL = Color3.fromRGB(170, 80, 255)
+local CLOUD_DEFAULT = Color3.fromRGB(116, 134, 157)
+
+local Settings = {
+	walkSpeed     = 16,
+	fov           = workspace.Camera.FieldOfView,
+	noFallDamage  = false,
+	antiFling     = false,
+	noEarthquake  = false,
+	disasterAlert = false,
+	autoFarm      = false,
+	antiAfk       = true,
+	normalCamera  = false,
+	waterColor    = DEFAULT_WATER_COLOR,
+	rainbow       = false,
+	rainbowSpeed  = 5,
+	ambient       = false,
+	disableCloud  = false,
+	cloudColor    = CLOUD_DEFAULT,
+	cloudRainbow  = false,
+	showInfected  = false,
+	weatherAlert  = false,
+}
+
+local noFallConns    = {}
+local antiFlingConns = {}
+local disasterConns  = {}
+local charAddedConn  = nil
+local rainbowThread  = nil
+local autoFarmThread = nil
+local ambientCache   = nil
+local cloudThread    = nil
+local cloudRainbowThread = nil
+local infectedMarks  = setmetatable({}, { __mode = "k" })
+local infectedConns  = {}
+local weatherThread  = nil
+local weatherConns   = {}
+local antiAfkThread  = nil
+
+local quakeParams = OverlapParams.new()
+quakeParams.FilterType = Enum.RaycastFilterType.Include
+
+local function notify(title, text, duration)
+	Library:Notify(title, text, duration)
+end
+
+-- ============ ФУНКЦИИ ============
+
+local function applyWalkSpeed(v)
+	local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed = v end
+end
+
+local function applyFov(v)
+	if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = v end
+end
+
+local function applyNormalCamera(enabled)
+	local char = LocalPlayer.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	hum.CameraOffset = enabled and Vector3.new(0, -0.5, 0) or Vector3.new(0, 0, 0)
+end
+
+local function setNoFallDamage(enabled)
+	for _, c in ipairs(noFallConns) do pcall(function() c:Disconnect() end) end
+	noFallConns = {}
+	if not enabled then return end
+	local function hook(char)
+		local hrp = char:WaitForChild("HumanoidRootPart", 5)
+		if not hrp then return end
+		local conn
+		conn = RunService.Heartbeat:Connect(function()
+			if not hrp.Parent then conn:Disconnect() return end
+			local v = hrp.AssemblyLinearVelocity
+			hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+			RunService.RenderStepped:Wait()
+			hrp.AssemblyLinearVelocity = v
+		end)
+		table.insert(noFallConns, conn)
+	end
+	if LocalPlayer.Character then hook(LocalPlayer.Character) end
+	table.insert(noFallConns, LocalPlayer.CharacterAdded:Connect(hook))
+end
+
+local function setAntiFling(enabled)
+	for _, c in ipairs(antiFlingConns) do pcall(function() c:Disconnect() end) end
+	antiFlingConns = {}
+	if not enabled then return end
+	local function n(x)
+		if not x:IsA("BasePart") then return end
+		if x.Velocity.Magnitude > 0 then x.Velocity = Vector3.new(0, 0, 0) end
+		if x.RotVelocity.Magnitude > 0 then x.RotVelocity = Vector3.new(0, 0, 0) end
+		if x.AssemblyLinearVelocity.Magnitude > 0 then x.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end
+		if x.AssemblyAngularVelocity.Magnitude > 0 then x.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end
+		if not x.Massless then x.Massless = true end
+	end
+	local function c(ch)
+		if not ch or not ch.Parent then return end
+		for _, v in ipairs(ch:GetChildren()) do n(v) end
+	end
+	local function t(pl)
+		if pl == LocalPlayer then return end
+		local function a(ch)
+			c(ch)
+			table.insert(antiFlingConns, ch.ChildAdded:Connect(n))
+		end
+		if pl.Character then a(pl.Character) end
+		table.insert(antiFlingConns, pl.CharacterAdded:Connect(a))
+	end
+	for _, v in ipairs(Players:GetPlayers()) do t(v) end
+	table.insert(antiFlingConns, Players.PlayerAdded:Connect(t))
+	table.insert(antiFlingConns, RunService.PreRender:Connect(function()
+		for _, v in ipairs(Players:GetPlayers()) do
+			if v ~= LocalPlayer and v.Character then c(v.Character) end
+		end
+	end))
+end
+
+local function setNoEarthquake(enabled)
+	if quakeConn then pcall(function() quakeConn:Disconnect() end); quakeConn = nil end
+	if not enabled then return end
+	quakeConn = RunService.Heartbeat:Connect(function()
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+		local list = {}
+		local island = workspace:FindFirstChild("Island")
+		local structure = workspace:FindFirstChild("Structure")
+		if island then list[#list + 1] = island end
+		if structure then list[#list + 1] = structure end
+		if #list == 0 then return end
+		quakeParams.FilterDescendantsInstances = list
+		for _, part in ipairs(workspace:GetPartBoundsInRadius(root.Position, 25, quakeParams)) do
+			if part.AssemblyLinearVelocity ~= Vector3.zero then
+				pcall(function()
+					part.AssemblyLinearVelocity = Vector3.zero
+					part.Velocity = Vector3.zero
+				end)
+			end
+		end
+	end)
+end
+
+local function setDisasterAlert(enabled)
+	for _, c in ipairs(disasterConns) do pcall(function() c:Disconnect() end) end
+	disasterConns = {}
+	if not enabled then return end
+	local function monitor(char)
+		local existing = char:FindFirstChild("SurvivalTag")
+		if existing and existing:IsA("StringValue") and existing.Value ~= "" then
+			notify("Disaster Alert", "Active: " .. existing.Value, 5)
+		end
+		table.insert(disasterConns, char.ChildAdded:Connect(function(child)
+			if child.Name == "SurvivalTag" and child:IsA("StringValue") then
+				notify("Disaster Alert", child.Value, 6)
+			end
+		end))
+	end
+	if LocalPlayer.Character then monitor(LocalPlayer.Character) end
+	table.insert(disasterConns, LocalPlayer.CharacterAdded:Connect(monitor))
+end
+
+local function getCurrentWaterColor()
+	if Settings.rainbow then return Settings.waterColor or DEFAULT_WATER_COLOR end
+	local water = workspace:FindFirstChild("WaterLevel")
+	if water then
+		if water:IsA("BasePart") then
+			local ok, c = pcall(function() return water.Color end)
+			if ok and c then return c end
+		else
+			local ok, c = pcall(function() return water.WaterColor end)
+			if ok and c then return c end
+		end
+	end
+	return Settings.waterColor or DEFAULT_WATER_COLOR
+end
+
+local function applyTsunamiColor(color)
+	local structure = workspace:FindFirstChild("Structure")
+	local wave = structure and structure:FindFirstChild("TsunamiWave")
+	if not wave then return end
+	for _, part in ipairs(wave:GetDescendants()) do
+		if part:IsA("BasePart") then pcall(function() part.Color = color end) end
+	end
+end
+
+local function applyWaterColor(color)
+	Settings.waterColor = color
+	local water = workspace:FindFirstChild("WaterLevel")
+	if water then
+		if water:IsA("BasePart") then pcall(function() water.Color = color end)
+		else pcall(function() water.WaterColor = color end) end
+	end
+	applyTsunamiColor(color)
+end
+
+local function setWaterRaw(color)
+	local water = workspace:FindFirstChild("WaterLevel")
+	if water then
+		if water:IsA("BasePart") then pcall(function() water.Color = color end)
+		else pcall(function() water.WaterColor = color end) end
+	end
+	applyTsunamiColor(color)
+end
+
+local function setRainbow(enabled)
+	Settings.rainbow = enabled
+	if rainbowThread then pcall(function() task.cancel(rainbowThread) end); rainbowThread = nil end
+	if not enabled then
+		applyWaterColor(Settings.waterColor or DEFAULT_WATER_COLOR)
+		return
+	end
+	local h0 = select(1, (Settings.waterColor or DEFAULT_WATER_COLOR):ToHSV())
+	rainbowThread = task.spawn(function()
+		local hue = h0
+		while Settings.rainbow and not Library.Unloaded do
+			setWaterRaw(Color3.fromHSV(hue % 1, 1, 1))
+			hue = hue + 0.003 * Settings.rainbowSpeed
+			task.wait(0.03)
+		end
+	end)
+end
+
+local function setAmbient(enabled)
+	if enabled then
+		if ambientCache then return end
+		local sky  = Lighting:FindFirstChildOfClass("Sky")
+		local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+		local cc   = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+		ambientCache = {
+			lighting = {
+				Ambient = Lighting.Ambient, Brightness = Lighting.Brightness,
+				ColorShift_Bottom = Lighting.ColorShift_Bottom, ColorShift_Top = Lighting.ColorShift_Top,
+				OutdoorAmbient = Lighting.OutdoorAmbient, ShadowColor = Lighting.ShadowColor,
+				ClockTime = Lighting.ClockTime, ExposureCompensation = Lighting.ExposureCompensation,
+				FogEnd = Lighting.FogEnd,
+			},
+			sky = sky and { instance = sky, MoonTextureId = sky.MoonTextureId, SkyboxBk = sky.SkyboxBk, SkyboxDn = sky.SkyboxDn, SkyboxFt = sky.SkyboxFt, SkyboxLf = sky.SkyboxLf, SkyboxRt = sky.SkyboxRt, SkyboxUp = sky.SkyboxUp } or nil,
+			atmo = atmo and { instance = atmo, Color = atmo.Color, Decay = atmo.Decay, Haze = atmo.Haze } or nil,
+			cc = cc and { instance = cc, Brightness = cc.Brightness, Contrast = cc.Contrast, Saturation = cc.Saturation, TintColor = cc.TintColor } or nil,
+			createdSky = (not sky), createdAtmo = (not atmo), createdCC = (not cc),
+		}
+		Lighting.Ambient = Color3.fromRGB(102, 107, 200)
+		Lighting.Brightness = 1.9
+		Lighting.ColorShift_Bottom = Color3.fromRGB(200, 220, 255)
+		Lighting.ColorShift_Top = Color3.fromRGB(255, 240, 210)
+		Lighting.OutdoorAmbient = Color3.fromRGB(120, 173, 230)
+		Lighting.ShadowColor = Color3.fromRGB(178, 178, 184)
+		Lighting.ClockTime = 6.5
+		Lighting.ExposureCompensation = 0.2
+		Lighting.FogEnd = 100000
+		local skyNew = sky or Instance.new("Sky", Lighting)
+		skyNew.MoonTextureId = "rbxassetid://62326944"
+		skyNew.SkyboxBk = "rbxassetid://9544505500"
+		skyNew.SkyboxDn = "rbxassetid://9544547905"
+		skyNew.SkyboxFt = "rbxassetid://9544504852"
+		skyNew.SkyboxLf = "rbxassetid://9544547694"
+		skyNew.SkyboxRt = "rbxassetid://9544547542"
+		skyNew.SkyboxUp = "rbxassetid://9544547398"
+		local atmoNew = atmo or Instance.new("Atmosphere", Lighting)
+		atmoNew.Color = Color3.fromRGB(133, 229, 255)
+		atmoNew.Decay = Color3.fromRGB(170, 200, 255)
+		atmoNew.Haze = 1
+		local ccNew = cc or Instance.new("ColorCorrectionEffect", Lighting)
+		ccNew.Brightness = 0.15
+		ccNew.Contrast = 0.28
+		ccNew.Saturation = 0.18
+		ccNew.TintColor = Color3.fromRGB(220, 240, 255)
+	else
+		if not ambientCache then return end
+		local cache = ambientCache
+		ambientCache = nil
+		local L = cache.lighting
+		Lighting.Ambient = L.Ambient
+		Lighting.Brightness = L.Brightness
+		Lighting.ColorShift_Bottom = L.ColorShift_Bottom
+		Lighting.ColorShift_Top = L.ColorShift_Top
+		Lighting.OutdoorAmbient = L.OutdoorAmbient
+		Lighting.ShadowColor = L.ShadowColor
+		Lighting.ClockTime = L.ClockTime
+		Lighting.ExposureCompensation = L.ExposureCompensation
+		Lighting.FogEnd = L.FogEnd
+		if cache.createdSky then
+			local s = Lighting:FindFirstChildOfClass("Sky")
+			if s then s:Destroy() end
+		elseif cache.sky and cache.sky.instance and cache.sky.instance.Parent then
+			local s, inst = cache.sky, cache.sky.instance
+			inst.MoonTextureId = s.MoonTextureId
+			inst.SkyboxBk = s.SkyboxBk; inst.SkyboxDn = s.SkyboxDn; inst.SkyboxFt = s.SkyboxFt
+			inst.SkyboxLf = s.SkyboxLf; inst.SkyboxRt = s.SkyboxRt; inst.SkyboxUp = s.SkyboxUp
+		end
+		if cache.createdAtmo then
+			local a = Lighting:FindFirstChildOfClass("Atmosphere")
+			if a then a:Destroy() end
+		elseif cache.atmo and cache.atmo.instance and cache.atmo.instance.Parent then
+			local a, inst = cache.atmo, cache.atmo.instance
+			inst.Color = a.Color; inst.Decay = a.Decay; inst.Haze = a.Haze
+		end
+		if cache.createdCC then
+			local c = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+			if c then c:Destroy() end
+		elseif cache.cc and cache.cc.instance and cache.cc.instance.Parent then
+			local c, inst = cache.cc, cache.cc.instance
+			inst.Brightness = c.Brightness; inst.Contrast = c.Contrast
+			inst.Saturation = c.Saturation; inst.TintColor = c.TintColor
+		end
+	end
+end
+
+local function getCloudParts()
+	local structure = workspace:FindFirstChild("Structure")
+	local cloud = structure and structure:FindFirstChild("Cloud")
+	if not cloud then return nil end
+	if cloud:IsA("BasePart") then return { cloud } end
+	local parts = {}
+	for _, d in ipairs(cloud:GetDescendants()) do
+		if d:IsA("BasePart") then parts[#parts + 1] = d end
+	end
+	return parts
+end
+
+local function setCloudHidden(hidden)
+	local parts = getCloudParts()
+	if not parts then return end
+	for _, p in ipairs(parts) do
+		if hidden then
+			if cloudOriginal[p] == nil then cloudOriginal[p] = p.Transparency end
+			if p.Transparency ~= 1 then p.Transparency = 1 end
+		else
+			local t = cloudOriginal[p]
+			if t ~= nil then p.Transparency = t; cloudOriginal[p] = nil
+			elseif p.Transparency == 1 then p.Transparency = 0 end
+		end
+	end
+end
+
+local function setDisableCloud(enabled)
+	Settings.disableCloud = enabled
+	if cloudThread then pcall(function() task.cancel(cloudThread) end); cloudThread = nil end
+	if enabled then
+		pcall(setCloudHidden, true)
+		cloudThread = task.spawn(function()
+			while Settings.disableCloud and not Library.Unloaded do
+				pcall(setCloudHidden, true)
+				task.wait(0.5)
+			end
+		end)
+	else
+		pcall(setCloudHidden, false)
+	end
+end
+
+local function getCurrentCloudColor()
+	if Settings.cloudRainbow then return Settings.cloudColor or CLOUD_DEFAULT end
+	local parts = getCloudParts()
+	if parts and parts[1] then
+		local ok, c = pcall(function() return parts[1].Color end)
+		if ok and c then return c end
+	end
+	return Settings.cloudColor or CLOUD_DEFAULT
+end
+
+local function setCloudRaw(color)
+	local parts = getCloudParts()
+	if not parts then return end
+	for _, p in ipairs(parts) do pcall(function() p.Color = color end) end
+end
+
+local function applyCloudColor(color)
+	Settings.cloudColor = color
+	setCloudRaw(color)
+end
+
+local function setCloudRainbow(enabled)
+	Settings.cloudRainbow = enabled
+	if cloudRainbowThread then pcall(function() task.cancel(cloudRainbowThread) end); cloudRainbowThread = nil end
+	if not enabled then
+		setCloudRaw(Settings.cloudColor or CLOUD_DEFAULT)
+		return
+	end
+	local h0 = select(1, (Settings.cloudColor or CLOUD_DEFAULT):ToHSV())
+	cloudRainbowThread = task.spawn(function()
+		local hue = h0
+		while Settings.cloudRainbow and not Library.Unloaded do
+			setCloudRaw(Color3.fromHSV(hue % 1, 1, 1))
+			hue = hue + 0.003 * Settings.rainbowSpeed
+			task.wait(0.03)
+		end
+	end)
+end
+
+local function createInfectedArrow(char)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+	local arrow = Instance.new("WedgePart")
+	arrow.Name = "DashUNUK_InfectedArrow"
+	arrow.Size = Vector3.new(1.3, 1.3, 1.3)
+	arrow.Material = Enum.Material.Neon
+	arrow.Color = INFECTED_FILL
+	arrow.Transparency = 0.15
+	arrow.CanCollide = false
+	arrow.CanQuery = false
+	arrow.CanTouch = false
+	arrow.Massless = true
+	arrow.CastShadow = false
+	arrow.CFrame = root.CFrame * CFrame.new(0, 3.4, 0) * CFrame.Angles(math.rad(180), 0, 0)
+	arrow.Parent = char
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = arrow
+	weld.Part1 = root
+	weld.Parent = arrow
+	return arrow
+end
+
+local function removeInfected(char)
+	local rec = infectedMarks[char]
+	if rec then
+		if rec.hl then pcall(function() rec.hl:Destroy() end) end
+		if rec.arrow then pcall(function() rec.arrow:Destroy() end) end
+		infectedMarks[char] = nil
+	end
+end
+
+local function updateInfectedPlayer(plr)
+	if not Settings.showInfected then return end
+	local char = plr.Character
+	if not char or not char.Parent then return end
+	if char:FindFirstChild("InfectedTag") then
+		local rec = infectedMarks[char]
+		if not rec or not rec.hl.Parent then
+			if rec then removeInfected(char) end
+			local h = Instance.new("Highlight")
+			h.Name = "DashUNUK_Infected"
+			h.Adornee = char
+			h.FillColor = INFECTED_FILL
+			h.FillTransparency = 0.65
+			h.OutlineTransparency = 1
+			h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			h.Parent = char
+			local arrow = createInfectedArrow(char)
+			infectedMarks[char] = { hl = h, arrow = arrow }
+		end
+	else
+		removeInfected(char)
+	end
+end
+
+local function scanInfected()
+	for char in pairs(infectedMarks) do
+		if not char.Parent then removeInfected(char) end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		pcall(updateInfectedPlayer, plr)
+	end
+end
+
+local function clearInfected()
+	for char in pairs(infectedMarks) do removeInfected(char) end
+end
+
+local function setShowInfected(enabled)
+	Settings.showInfected = enabled
+	for _, c in ipairs(infectedConns) do pcall(function() c:Disconnect() end) end
+	infectedConns = {}
+	if not enabled then
+		clearInfected()
+		return
+	end
+	scanInfected()
+	local function hook(plr)
+		local function bind(char)
+			infectedConns[#infectedConns + 1] = char.ChildAdded:Connect(function(child)
+				if child.Name == "InfectedTag" then task.defer(updateInfectedPlayer, plr) end
+			end)
+			infectedConns[#infectedConns + 1] = char.ChildRemoved:Connect(function(child)
+				if child.Name == "InfectedTag" then removeInfected(char) end
+			end)
+			task.defer(updateInfectedPlayer, plr)
+		end
+		if plr.Character then bind(plr.Character) end
+		infectedConns[#infectedConns + 1] = plr.CharacterAdded:Connect(bind)
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do hook(plr) end
+	infectedConns[#infectedConns + 1] = Players.PlayerAdded:Connect(hook)
+end
+
+local function setWeatherAlert(enabled)
+	Settings.weatherAlert = enabled
+	for _, c in ipairs(weatherConns) do pcall(function() c:Disconnect() end) end
+	weatherConns = {}
+	if weatherThread then pcall(function() task.cancel(weatherThread) end); weatherThread = nil end
+	if not enabled then return end
+	weatherThread = task.spawn(function()
+		local bound = nil
+		while Settings.weatherAlert and not Library.Unloaded do
+			local wm = workspace:FindFirstChild("WeatherMachine")
+			local lvl = wm and wm:FindFirstChild("PowerLevel")
+			if lvl then
+				if bound ~= lvl then
+					for _, c in ipairs(weatherConns) do pcall(function() c:Disconnect() end) end
+					weatherConns = {}
+					table.insert(weatherConns, lvl:GetPropertyChangedSignal("Value"):Connect(function()
+						notify("Weather Machine Alert", "Next disaster counts: " .. tostring(lvl.Value), 5)
+					end))
+					bound = lvl
+				end
+			else
+				bound = nil
+			end
+			task.wait(1)
+		end
+	end)
+end
+
+local function setAntiAfk(enabled)
+	Settings.antiAfk = enabled and true or false
+	if antiAfkThread then pcall(function() task.cancel(antiAfkThread) end); antiAfkThread = nil end
+	if not Settings.antiAfk then pcall(function() VirtualUser:ReleaseControl() end) return end
+	antiAfkThread = task.spawn(function()
+		while Settings.antiAfk and not Library.Unloaded do
+			local dx = math.random(-3, 3)
+			local dy = math.random(-3, 3)
+			if dx == 0 and dy == 0 then dx = 1 end
+			local ok = pcall(function()
+				VirtualUser:CaptureController()
+				VirtualUser:Move(Vector2.new(dx, dy))
+				task.wait(0.03)
+				VirtualUser:Move(Vector2.new(-dx, -dy))
+				VirtualUser:ReleaseControl()
+			end)
+			if not ok then
+				pcall(function()
+					VirtualUser:CaptureController()
+					VirtualUser:ClickButton2(Vector2.new())
+					VirtualUser:ReleaseControl()
+				end)
+			end
+			task.wait(5)
+		end
+	end)
+end
+
+local function setAutoFarm(enabled)
+	Settings.autoFarm = enabled
+	if autoFarmThread then pcall(function() task.cancel(autoFarmThread) end); autoFarmThread = nil end
+	if not enabled then return end
+	autoFarmThread = task.spawn(function()
+		while Settings.autoFarm and not Library.Unloaded do
+			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then pcall(function() hrp.CFrame = CFrame.new(AUTOFARM_POS) end) end
+			task.wait(0.1)
+		end
+	end)
+end
+
+local function tpToIsland()
+	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not hrp then return notify("Teleport", "Character not found", 2) end
+	local island = workspace:FindFirstChild("Island")
+	local grass  = island and island:FindFirstChild("Grass")
+	if not grass then return notify("Teleport", "Island not found (not NDS?)", 2) end
+	hrp.CFrame = CFrame.new(grass.Position + Vector3.new(0, 5, 0))
+	notify("Teleport", "Moved to Island", 2)
+end
+
+local function tpToTower()
+	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not hrp then return notify("Teleport", "Character not found", 2) end
+	hrp.CFrame = CFrame.new(TOWER_POS)
+	notify("Teleport", "Moved to Tower", 2)
+end
+
+local function rejoinServer()
+	notify("Rejoin", "Rejoining current server...", 2)
+	task.delay(0.5, function()
+		pcall(function()
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+		end)
+	end)
+end
+
+-- ============ MAIN ============
+
+local MainTab = Window:AddCategory("Main")
+
+MainTab:AddSection("Character")
+MainTab:AddSlider({
+	Name = "WalkSpeed", Min = 16, Max = 100, Default = Settings.walkSpeed, Flag = "WalkSpeed",
+	Callback = function(v)
+		Settings.walkSpeed = v
+		applyWalkSpeed(v)
+	end,
+})
+MainTab:AddToggle({
+	Name = "No Fall Damage", Default = Settings.noFallDamage, Flag = "NoFallDamage",
+	Callback = function(v)
+		Settings.noFallDamage = v
+		setNoFallDamage(v)
+	end,
+})
+MainTab:AddToggle({
+	Name = "Anti-Fling", Default = Settings.antiFling, Flag = "AntiFling",
+	Callback = function(v)
+		Settings.antiFling = v
+		setAntiFling(v)
+	end,
+})
+MainTab:AddToggle({
+	Name = "No Earthquake", Default = Settings.noEarthquake, Flag = "NoEarthquake",
+	Callback = function(v)
+		Settings.noEarthquake = v
+		setNoEarthquake(v)
+	end,
+})
+
+MainTab:AddSection("Automation")
+MainTab:AddToggle({
+	Name = "Anti-AFK", Default = Settings.antiAfk, Flag = "AntiAfk",
+	Callback = function(v)
+		Settings.antiAfk = v
+		setAntiAfk(v)
+	end,
+})
+MainTab:AddToggle({
+	Name = "Auto Win-Farm (TP to Tower)", Default = Settings.autoFarm, Flag = "AutoFarm",
+	Callback = function(v) setAutoFarm(v) end,
+})
+
+-- ============ FUN ============
+
+local FunTab = Window:AddCategory("Fun")
+
+FunTab:AddSection("Teleports")
+FunTab:AddButton({ Name = "TP to Island", Callback = tpToIsland })
+FunTab:AddButton({ Name = "TP to Tower", Callback = tpToTower })
+
+FunTab:AddSection("Servers")
+FunTab:AddButton({ Name = "Rejoin Server", Callback = rejoinServer })
+
+-- ============ VISUALS ============
+
+local VisualsTab = Window:AddCategory("Visuals")
+
+VisualsTab:AddSection("Camera")
+VisualsTab:AddSlider({
+	Name = "Field of View", Min = 30, Max = 120, Default = Settings.fov, Flag = "FOV",
+	Callback = function(v)
+		Settings.fov = v
+		applyFov(v)
+	end,
+})
+VisualsTab:AddToggle({
+	Name = "Normal Camera", Default = Settings.normalCamera, Flag = "NormalCamera",
+	Callback = function(v)
+		Settings.normalCamera = v
+		applyNormalCamera(v)
+	end,
+})
+
+VisualsTab:AddSection("World")
+VisualsTab:AddColorPicker({
+	Name = "Water Color", Default = DEFAULT_WATER_COLOR, Flag = "WaterColor",
+	Callback = function(color)
+		if Settings.rainbow then
+			Settings.rainbow = false
+			setRainbow(false)
+		end
+		applyWaterColor(color)
+	end,
+})
+VisualsTab:AddToggle({
+	Name = "Rainbow Water", Default = Settings.rainbow, Flag = "Rainbow",
+	Callback = function(v) setRainbow(v) end,
+})
+VisualsTab:AddSlider({
+	Name = "Rainbow Speed", Min = 1, Max = 20, Default = Settings.rainbowSpeed, Flag = "RainbowSpeed",
+	Callback = function(v) Settings.rainbowSpeed = v end,
+})
+VisualsTab:AddColorPicker({
+	Name = "Cloud Color", Default = CLOUD_DEFAULT, Flag = "CloudColor",
+	Callback = function(color)
+		if Settings.cloudRainbow then
+			Settings.cloudRainbow = false
+			setCloudRainbow(false)
+		end
+		applyCloudColor(color)
+	end,
+})
+VisualsTab:AddToggle({
+	Name = "Disable Cloud", Default = Settings.disableCloud, Flag = "DisableCloud",
+	Callback = function(v) setDisableCloud(v) end,
+})
+VisualsTab:AddToggle({
+	Name = "Rainbow Cloud", Default = Settings.cloudRainbow, Flag = "CloudRainbow",
+	Callback = function(v) setCloudRainbow(v) end,
+})
+VisualsTab:AddToggle({
+	Name = "Ambient", Default = Settings.ambient, Flag = "Ambient",
+	Callback = function(v)
+		Settings.ambient = v
+		setAmbient(v)
+	end,
+})
+
+VisualsTab:AddSection("Detection")
+VisualsTab:AddToggle({
+	Name = "Disaster Alert", Default = Settings.disasterAlert, Flag = "DisasterAlert",
+	Callback = function(v)
+		Settings.disasterAlert = v
+		setDisasterAlert(v)
+	end,
+})
+VisualsTab:AddToggle({
+	Name = "Show Infected Players", Default = Settings.showInfected, Flag = "ShowInfected",
+	Callback = function(v) setShowInfected(v) end,
+})
+VisualsTab:AddToggle({
+	Name = "Weather Machine Alert", Default = Settings.weatherAlert, Flag = "WeatherAlert",
+	Callback = function(v) setWeatherAlert(v) end,
+})
+
+-- ============ UNLOAD ============
+
+Library:OnUnload(function()
+	if charAddedConn then pcall(function() charAddedConn:Disconnect() end); charAddedConn = nil end
+	Settings.noFallDamage = false; pcall(function() setNoFallDamage(false) end)
+	Settings.antiFling = false; pcall(function() setAntiFling(false) end)
+	Settings.noEarthquake = false; pcall(function() setNoEarthquake(false) end)
+	Settings.autoFarm = false; pcall(function() setAutoFarm(false) end)
+	Settings.antiAfk = false; pcall(function() setAntiAfk(false) end)
+	Settings.disasterAlert = false; pcall(function() setDisasterAlert(false) end)
+	Settings.rainbow = false; pcall(function() setRainbow(false) end)
+	Settings.ambient = false; pcall(function() setAmbient(false) end)
+	Settings.disableCloud = false; pcall(function() setDisableCloud(false) end)
+	Settings.cloudRainbow = false; pcall(function() setCloudRainbow(false) end)
+	pcall(function() applyCloudColor(CLOUD_DEFAULT) end)
+	Settings.showInfected = false; pcall(function() setShowInfected(false) end)
+	Settings.weatherAlert = false; pcall(function() setWeatherAlert(false) end)
+	local char = LocalPlayer.Character
+	if char then
+		pcall(function()
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if hum then hum.WalkSpeed = 16; hum.CameraOffset = Vector3.new(0, 0, 0) end
+		end)
+	end
+	if workspace.CurrentCamera then
+		pcall(function() workspace.CurrentCamera.FieldOfView = 90 end)
+	end
+end)
+
+print("[NDS Loader] ready")
