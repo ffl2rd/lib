@@ -1,0 +1,177 @@
+-- mini.txt — сжатая MiniMenu библиотека
+local P=game:GetService("Players")local U=game:GetService("UserInputService")local T=game:GetService("TweenService")local L=P.LocalPlayer
+local G=Instance.new("ScreenGui")G.Name="MiniMenu"G.ResetOnSpawn=falseG.IgnoreGuiInset=trueG.DisplayOrder=999G.Parent=L:WaitForChild("PlayerGui")
+local F=Instance.new("Frame")F.Size=UDim2.new(0,420,0,260)F.Position=UDim2.new(0.5,-210,0.5,-130)F.BackgroundColor3=Color3.fromRGB(10,10,10)F.BackgroundTransparency=0.08F.BorderSizePixel=0F.Parent=G
+local fc=Instance.new("UICorner")fc.CornerRadius=UDim.new(0,6)fc.Parent=F
+local fs=Instance.new("UIStroke")fs.Color=Color3.fromRGB(255,255,255)fs.Thickness=1fs.Transparency=0.92fs.Parent=F
+local B=Instance.new("Frame")B.Size=UDim2.new(1,0,0,28)B.BackgroundColor3=Color3.fromRGB(14,14,14)B.BackgroundTransparency=0.05B.BorderSizePixel=0B.Active=trueB.Parent=F
+local bc=Instance.new("UICorner")bc.CornerRadius=UDim.new(0,6)bc.Parent=B
+local bf=Instance.new("Frame")bf.Size=UDim2.new(1,0,0,6)bf.Position=UDim2.new(0,0,1,-6)bf.BackgroundColor3=Color3.fromRGB(14,14,14)bf.BackgroundTransparency=0.05bf.BorderSizePixel=0bf.Parent=B
+local Tt=Instance.new("TextLabel")Tt.Size=UDim2.new(1,-72,1,0)Tt.Position=UDim2.new(0,12,0,0)Tt.BackgroundTransparency=1Tt.Text="Mini Menu"Tt.TextColor3=Color3.fromRGB(142,142,142)Tt.Font=Enum.Font.CodeTt.TextSize=12Tt.TextXAlignment=Enum.TextXAlignment.LeftTt.Parent=B
+local function mk(x,t)local b=Instance.new("TextButton")b.Size=UDim2.new(0,20,0,20)b.Position=UDim2.new(1,x,0.5,-10)b.BackgroundColor3=Color3.fromRGB(30,30,30)b.BackgroundTransparency=0.5b.AutoButtonColor=falseb.Text=tb.TextColor3=Color3.fromRGB(142,142,142)b.Font=Enum.Font.Gothamb.TextSize=12b.BorderSizePixel=0b.Parent=B local c=Instance.new("UICorner")c.CornerRadius=UDim.new(0,3)c.Parent=b return b end
+local mn=mk(-52,"-")local cl=mk(-28,"X")
+for _,b in ipairs({mn,cl})do b.MouseEnter:Connect(function()T:Create(b,TweenInfo.new(0.12),{BackgroundTransparency=0,TextColor3=Color3.fromRGB(232,232,232)}):Play()end)b.MouseLeave:Connect(function()T:Create(b,TweenInfo.new(0.12),{BackgroundTransparency=0.5,TextColor3=Color3.fromRGB(142,142,142)}):Play()end)end
+cl.MouseButton1Click:Connect(function()G:Destroy()end)
+local dr,ds,sp=false,nil,nil
+B.InputBegan:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dr,ds,sp=true,i.Position,F.Position end end)
+U.InputChanged:Connect(function(i)if dr and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then local d=i.Position-ds F.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y)end end)
+U.InputEnded:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dr=false end end)
+local S=Instance.new("Frame")S.Size=UDim2.new(0,120,1,-28)S.Position=UDim2.new(0,0,0,28)S.BackgroundColor3=Color3.fromRGB(14,14,14)S.BackgroundTransparency=0.05S.BorderSizePixel=0S.Parent=F
+local sl=Instance.new("UIListLayout")sl.Padding=UDim.new(0,4)sl.SortOrder=Enum.SortOrder.LayoutOrdersl.Parent=S
+local sp2=Instance.new("UIPadding")sp2.PaddingTop=UDim.new(0,8)sp2.PaddingLeft=UDim.new(0,8)sp2.PaddingRight=UDim.new(0,8)sp2.Parent=S
+local C=Instance.new("Frame")C.Size=UDim2.new(1,-128,1,-40)C.Position=UDim2.new(0,124,0,34)C.BackgroundTransparency=1C.Parent=F
+local pages,cur={},nil
+local function tab(n)
+	local b=Instance.new("TextButton")b.Size=UDim2.new(1,0,0,32)b.BackgroundColor3=Color3.fromRGB(30,30,30)b.BackgroundTransparency=1b.BorderSizePixel=0b.AutoButtonColor=falseb.Text=nb.TextColor3=Color3.fromRGB(142,142,142)b.Font=Enum.Font.GothamMediumb.TextSize=13b.TextXAlignment=Enum.TextXAlignment.Leftb.Parent=S
+	local c=Instance.new("UICorner")c.CornerRadius=UDim.new(0,4)c.Parent=b
+	local p=Instance.new("UIPadding")p.PaddingLeft=UDim.new(0,12)p.Parent=b
+	local pg=Instance.new("ScrollingFrame")pg.Size=UDim2.new(1,0,1,0)pg.BackgroundTransparency=1pg.BorderSizePixel=0pg.ScrollBarThickness=3pg.CanvasSize=UDim2.new(0,0,0,0)pg.AutomaticCanvasSize=Enum.AutomaticSize.Ypg.Visible=falsepg.Parent=C
+	local pl=Instance.new("UIListLayout")pl.Padding=UDim.new(0,8)pl.SortOrder=Enum.SortOrder.LayoutOrderpl.Parent=pg
+	local pp=Instance.new("UIPadding")pp.PaddingTop=UDim.new(0,4)pp.PaddingBottom=UDim.new(0,8)pp.PaddingRight=UDim.new(0,8)pp.Parent=pg
+	pages[n]=pg
+	local function sel()
+		for _,q in pairs(pages)do q.Visible=false end
+		for _,x in ipairs(S:GetChildren())do if x:IsA("TextButton")then T:Create(x,TweenInfo.new(0.18),{BackgroundTransparency=1,TextColor3=Color3.fromRGB(142,142,142)}):Play()end end
+		pg.Visible=true
+		T:Create(b,TweenInfo.new(0.18),{BackgroundTransparency=0,TextColor3=Color3.fromRGB(232,232,232)}):Play()
+		cur=n
+	end
+	b.MouseEnter:Connect(function()if cur~=n then T:Create(b,TweenInfo.new(0.12),{BackgroundTransparency=0.55,TextColor3=Color3.fromRGB(232,232,232)}):Play()end end)
+	b.MouseLeave:Connect(function()if cur~=n then T:Create(b,TweenInfo.new(0.12),{BackgroundTransparency=1,TextColor3=Color3.fromRGB(142,142,142)}):Play()end end)
+	b.MouseButton1Click:Connect(sel)
+	if not cur then sel()end
+	return pg
+end
+local function toggle(pg,t,d,cb)
+	local st=d and true or false
+	local r=Instance.new("Frame")r.Size=UDim2.new(1,-8,0,36)r.BackgroundColor3=Color3.fromRGB(22,22,22)r.BorderSizePixel=0r.Parent=pg
+	local c=Instance.new("UICorner")c.CornerRadius=UDim.new(0,3)c.Parent=r
+	local l=Instance.new("TextLabel")l.Size=UDim2.new(1,-72,1,0)l.Position=UDim2.new(0,12,0,0)l.BackgroundTransparency=1l.Text=tl.TextColor3=Color3.fromRGB(232,232,232)l.Font=Enum.Font.GothamMediuml.TextSize=13l.TextXAlignment=Enum.TextXAlignment.Leftl.Parent=r
+	local sw=Instance.new("Frame")sw.Size=UDim2.new(0,40,0,20)sw.Position=UDim2.new(1,-52,0.5,-10)sw.BackgroundColor3=st and Color3.fromRGB(236,236,236) or Color3.fromRGB(38,38,38)sw.BorderSizePixel=0sw.Parent=r
+	local sc=Instance.new("UICorner")sc.CornerRadius=UDim.new(0,3)sc.Parent=sw
+	local kn=Instance.new("Frame")kn.Size=UDim2.new(0,16,0,16)kn.Position=st and UDim2.new(1,-18,0.5,-8)or UDim2.new(0,2,0.5,-8)kn.BackgroundColor3=st and Color3.fromRGB(12,12,12)or Color3.fromRGB(142,142,142)kn.BorderSizePixel=0kn.Parent=sw
+	local kc=Instance.new("UICorner")kc.CornerRadius=UDim.new(0,2)kc.Parent=kn
+	local function set(v)
+		v=v and true or false
+		if st==v then return end
+		st=v
+		T:Create(kn,TweenInfo.new(0.18),{Position=v and UDim2.new(1,-18,0.5,-8)or UDim2.new(0,2,0.5,-8),BackgroundColor3=v and Color3.fromRGB(12,12,12)or Color3.fromRGB(142,142,142)}):Play()
+		T:Create(sw,TweenInfo.new(0.18),{BackgroundColor3=v and Color3.fromRGB(236,236,236)or Color3.fromRGB(38,38,38)}):Play()
+		if cb then pcall(cb,v)end
+	end
+	local ck=Instance.new("TextButton")ck.Size=UDim2.new(1,0,1,0)ck.BackgroundTransparency=1ck.AutoButtonColor=falseck.Text=""ck.Parent=r
+	ck.MouseEnter:Connect(function()T:Create(r,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(30,30,30)}):Play()end)
+	ck.MouseLeave:Connect(function()T:Create(r,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(22,22,22)}):Play()end)
+	ck.MouseButton1Click:Connect(function()set(not st)end)
+	return{Set=set,Get=function()return st end}
+end
+local function slider(pg,t,mn,mx,d,cb)
+	local sp=mx-mn
+	local r=Instance.new("Frame")r.Size=UDim2.new(1,-8,0,44)r.BackgroundColor3=Color3.fromRGB(22,22,22)r.BorderSizePixel=0r.Parent=pg
+	local c=Instance.new("UICorner")c.CornerRadius=UDim.new(0,3)c.Parent=r
+	local l=Instance.new("TextLabel")l.Size=UDim2.new(1,-72,0,16)l.Position=UDim2.new(0,12,0,6)l.BackgroundTransparency=1l.Text=tl.TextColor3=Color3.fromRGB(232,232,232)l.Font=Enum.Font.GothamMediuml.TextSize=13l.TextXAlignment=Enum.TextXAlignment.Leftl.Parent=r
+	local v=Instance.new("TextLabel")v.Size=UDim2.new(0,64,0,16)v.Position=UDim2.new(1,-76,0,6)v.BackgroundTransparency=1v.Text=tostring(d)v.TextColor3=Color3.fromRGB(232,232,232)v.Font=Enum.Font.Codev.TextSize=13v.TextXAlignment=Enum.TextXAlignment.Rightv.Parent=r
+	local b=Instance.new("Frame")b.Size=UDim2.new(1,-24,0,4)b.Position=UDim2.new(0,12,0,30)b.BackgroundColor3=Color3.fromRGB(38,38,38)b.BorderSizePixel=0b.Parent=r
+	local bc=Instance.new("UICorner")bc.CornerRadius=UDim.new(0,2)bc.Parent=b
+	local f=Instance.new("Frame")f.Size=UDim2.new((d-mn)/sp,0,1,0)f.BackgroundColor3=Color3.fromRGB(236,236,236)f.BorderSizePixel=0f.Parent=b
+	local fc=Instance.new("UICorner")fc.CornerRadius=UDim.new(0,2)fc.Parent=f
+	local h=Instance.new("TextButton")h.Size=UDim2.new(1,-24,0,16)h.Position=UDim2.new(0,12,0,24)h.BackgroundTransparency=1h.AutoButtonColor=falseh.Text=""h.Parent=r
+	local function set(x)
+		x=math.clamp(x,mn,mx)
+		f.Size=UDim2.new((x-mn)/sp,0,1,0)
+		v.Text=tostring(x)
+		if cb then pcall(cb,x)end
+	end
+	local dg=false
+	local function upd(i)
+		local pct=math.clamp((i.Position.X-b.AbsolutePosition.X)/math.max(b.AbsoluteSize.X,1),0,1)
+		set(math.floor(mn+(mx-mn)*pct))
+	end
+	h.InputBegan:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dg=true upd(i)end end)
+	U.InputChanged:Connect(function(i)if dg and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then upd(i)end end)
+	U.InputEnded:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dg=false end end)
+	return{Set=set,Get=function()return d end}
+end
+local function button(pg,t,cb)
+	local b=Instance.new("TextButton")b.Size=UDim2.new(1,-8,0,32)b.BackgroundColor3=Color3.fromRGB(30,30,30)b.BorderSizePixel=0b.AutoButtonColor=falseb.Text=tb.TextColor3=Color3.fromRGB(232,232,232)b.Font=Enum.Font.GothamMediumb.TextSize=13b.Parent=pg
+	local c=Instance.new("UICorner")c.CornerRadius=UDim.new(0,3)c.Parent=b
+	b.MouseEnter:Connect(function()T:Create(b,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(38,38,38)}):Play()end)
+	b.MouseLeave:Connect(function()T:Create(b,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(30,30,30)}):Play()end)
+	b.MouseButton1Click:Connect(function()if cb then pcall(cb)end end)
+	return b
+end
+local function picker(pg,t,d,cb)
+	local h,s,v=d:ToHSV()
+	local bx=Instance.new("Frame")bx.Size=UDim2.new(1,-8,0,130)bx.BackgroundColor3=Color3.fromRGB(22,22,22)bx.BorderSizePixel=0bx.Parent=pg
+	local bc=Instance.new("UICorner")bc.CornerRadius=UDim.new(0,3)bc.Parent=bx
+	local l=Instance.new("TextLabel")l.Size=UDim2.new(1,-72,0,16)l.Position=UDim2.new(0,12,0,6)l.BackgroundTransparency=1l.Text=tl.TextColor3=Color3.fromRGB(232,232,232)l.Font=Enum.Font.GothamMediuml.TextSize=13l.TextXAlignment=Enum.TextXAlignment.Leftl.Parent=bx
+	local sw=Instance.new("Frame")sw.Size=UDim2.new(0,40,0,16)sw.Position=UDim2.new(1,-52,0,6)sw.BackgroundColor3=dsw.BorderSizePixel=0sw.Parent=bx
+	local sc=Instance.new("UICorner")sc.CornerRadius=UDim.new(0,2)sc.Parent=sw
+	local function mkB(y,seq)
+		local b=Instance.new("Frame")b.Size=UDim2.new(1,-24,0,12)b.Position=UDim2.new(0,12,0,y)b.BackgroundColor3=Color3.new(1,1,1)b.BorderSizePixel=0b.Parent=bx
+		local c=Instance.new("UICorner")c.CornerRadius=UDim.new(0,2)c.Parent=b
+		local g=Instance.new("UIGradient")g.Color=seq g.Parent=b
+		local hd=Instance.new("Frame")hd.Size=UDim2.new(0,4,1,4)hd.AnchorPoint=Vector2.new(0.5,0.5)hd.Position=UDim2.new(0.5,0,0.5,0)hd.BackgroundColor3=Color3.fromRGB(255,255,255)hd.BorderSizePixel=0hd.Parent=b
+		local hc=Instance.new("UICorner")hc.CornerRadius=UDim.new(0,1)hc.Parent=hd
+		return b,g,hd
+	end
+	local function rs()
+		local k={}
+		for i=0,6 do k[#k+1]=ColorSequenceKeypoint.new(i/6,Color3.fromHSV(i/6,1,1))end
+		return ColorSequence.new(k)
+	end
+	local hb,hg,hh=mkB(30,rs())
+	local sb,sg,sh=mkB(46,ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromHSV(h,0,1)),ColorSequenceKeypoint.new(1,Color3.fromHSV(h,1,1))}))
+	local vb,vg,vh=mkB(62,ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.new(0,0,0)),ColorSequenceKeypoint.new(1,Color3.fromHSV(h,s,1))}))
+	local rb=Instance.new("TextButton")rb.Size=UDim2.new(1,-24,0,24)rb.Position=UDim2.new(0,12,0,96)rb.BackgroundColor3=Color3.fromRGB(30,30,30)rb.BorderSizePixel=0rb.AutoButtonColor=falserb.Text="Reset"rb.TextColor3=Color3.fromRGB(142,142,142)rb.Font=Enum.Font.Gotham rb.TextSize=11rb.Parent=bx
+	local rc=Instance.new("UICorner")rc.CornerRadius=UDim.new(0,3)rc.Parent=rb
+	rb.MouseEnter:Connect(function()T:Create(rb,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(38,38,38),TextColor3=Color3.fromRGB(232,232,232)}):Play()end)
+	rb.MouseLeave:Connect(function()T:Create(rb,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(30,30,30),TextColor3=Color3.fromRGB(142,142,142)}):Play()end)
+	local function upd(fc2)
+		local col=Color3.fromHSV(h,s,v)
+		sw.BackgroundColor3=col
+		sg.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromHSV(h,0,1)),ColorSequenceKeypoint.new(1,Color3.fromHSV(h,1,1))})
+		vg.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.new(0,0,0)),ColorSequenceKeypoint.new(1,Color3.fromHSV(h,s,1))})
+		hh.Position=UDim2.new(h,0,0.5,0)
+		sh.Position=UDim2.new(s,0,0.5,0)
+		vh.Position=UDim2.new(v,0,0.5,0)
+		if fc2 and cb then pcall(cb,col)end
+	end
+	local function hook(b,ap)
+		local dg=false
+		local function u(i)
+			local pct=math.clamp((i.Position.X-b.AbsolutePosition.X)/math.max(b.AbsoluteSize.X,1),0,1)
+			ap(pct)
+		end
+		b.InputBegan:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dg=true u(i)end end)
+		U.InputChanged:Connect(function(i)if dg and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then u(i)end end)
+		U.InputEnded:Connect(function(i)if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dg=false end end)
+	end
+	hook(hb,function(p)h=p upd(true)end)
+	hook(sb,function(p)s=p upd(true)end)
+	hook(vb,function(p)v=p upd(true)end)
+	rb.MouseButton1Click:Connect(function()h,s,v=d:ToHSV() upd(true)end)
+	upd(false)
+	return{Set=function(c)h,s,v=c:ToHSV() upd(false)end,Get=function()return Color3.fromHSV(h,s,v)end}
+end
+
+-- Возвращаем API
+local api = {}
+function api:AddCategory(n) return tab(n) end
+function api:AddToggle(pg,t,d,cb) return toggle(pg,t,d,cb) end
+function api:AddSlider(pg,t,mn,mx,d,cb) return slider(pg,t,mn,mx,d,cb) end
+function api:AddButton(pg,t,cb) return button(pg,t,cb) end
+function api:AddColorPicker(pg,t,d,cb) return picker(pg,t,d,cb) end
+
+-- Сворачивание
+local collapsed = false
+local EXP, COL = UDim2.new(0, 420, 0, 260), UDim2.new(0, 420, 0, 28)
+mn.MouseButton1Click:Connect(function()
+	collapsed = not collapsed
+	T:Create(F, TweenInfo.new(0.18), { Size = collapsed and COL or EXP }):Play()
+	S.Visible = not collapsed
+	C.Visible = not collapsed
+	mn.Text = collapsed and "+" or "-"
+end)
+
+return api
