@@ -1763,53 +1763,6 @@ function Library:CreateWindow()
 		setVisible(not uiVisible)
 	end))
 
-	local builtin = addCategory("By ffl2rd", true)
-	builtin:AddSection("Skin")
-	builtin:AddToggle({
-		Name = "Headless", Default = Skin.headless, Flag = "Headless",
-		Callback = function(vState)
-			Skin.headless = vState
-			local char = LocalPlayer.Character
-			if not char then return end
-			if vState then applyHeadless(char); bindHeadless(char) else removeHeadless(char) end
-		end,
-	})
-	builtin:AddToggle({
-		Name = "Korblox Right", Default = Skin.korbloxRight, Flag = "KorbloxRight",
-		Callback = function(vState)
-			Skin.korbloxRight = vState
-			local char = LocalPlayer.Character
-			if not char then return end
-			if vState then
-				if char:FindFirstChild("RightUpperLeg") then
-					createAndWeldKorbloxR15(char); hideLegGroup(char, "right"); bindLegHide(char, "right")
-				else
-					setupR6Korblox(char)
-				end
-			else
-				removeKorbloxRight(char)
-			end
-		end,
-	})
-	builtin:AddToggle({
-		Name = "Korblox Left", Default = Skin.korbloxLeft, Flag = "KorbloxLeft",
-		Callback = function(vState)
-			Skin.korbloxLeft = vState
-			local char = LocalPlayer.Character
-			if not char then return end
-			if vState then
-				if char:FindFirstChild("LeftUpperLeg") then
-					korbloxLeftLegR15(char); hideLegGroup(char, "left"); bindLegHide(char, "left")
-				else
-					setupR6Korblox(char)
-				end
-			else
-				removeKorbloxLeft(char)
-			end
-		end,
-	})
-	selectCategory(builtin)
-
 	local function setupCharacter(character)
 		character:WaitForChild("Head", 10)
 		if Skin.headless then applyHeadless(character); bindHeadless(character) end
